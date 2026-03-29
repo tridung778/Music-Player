@@ -60,11 +60,11 @@ app.post('/api/songs', upload.fields([{ name: 'audio', maxCount: 1 }, { name: 'c
     }
 
     const audioFile = req.files['audio'][0];
-    const url = 'http://localhost:3000/uploads/' + audioFile.filename;
+    const url = '/uploads/' + audioFile.filename;
 
     let cover = null;
     if (req.files['cover']) {
-      cover = 'http://localhost:3000/uploads/' + req.files['cover'][0].filename;
+      cover = '/uploads/' + req.files['cover'][0].filename;
     } else {
       cover = 'https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?ixlib=rb-4.0.3&auto=format&fit=crop&w=500&q=60';
     }
@@ -89,8 +89,30 @@ app.post('/api/songs', upload.fields([{ name: 'audio', maxCount: 1 }, { name: 'c
 
 app.delete('/api/songs/:id', (req, res) => {
   const { id } = req.params;
+  
+  // 1. Find the song to get the file URLs
+  const song = db.prepare('SELECT url, cover FROM songs WHERE id = ?').get(id);
+  
+  if (song) {
+    // Helper to delete locally hosted files
+    const deleteLocalFile = (fileUrl) => {
+      if (fileUrl && fileUrl.includes('/uploads/')) {
+        const filename = fileUrl.split('/uploads/')[1];
+        const filePath = path.join(__dirname, 'uploads', filename);
+        if (fs.existsSync(filePath)) {
+          fs.unlinkSync(filePath);
+        }
+      }
+    };
+
+    deleteLocalFile(song.url);
+    deleteLocalFile(song.cover);
+  }
+
+  // 2. Delete from DB
   const stmt = db.prepare('DELETE FROM songs WHERE id = ?');
   stmt.run(id);
+  
   res.json({ success: true });
 });
 

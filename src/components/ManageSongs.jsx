@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, PlayCircle, Loader2 } from 'lucide-react';
+import { Plus, Trash2, PlayCircle, Loader2, Link } from 'lucide-react';
 
 export default function ManageSongs({ songs, onSongAdded, onSongDeleted, onPlaySong }) {
   const [newTitle, setNewTitle] = useState('');
@@ -22,7 +22,7 @@ export default function ManageSongs({ songs, onSongAdded, onSongDeleted, onPlayS
     }
 
     try {
-      const response = await fetch('http://localhost:3000/api/songs', {
+      const response = await fetch('/api/songs', {
         method: 'POST',
         body: formData
       });
@@ -45,7 +45,7 @@ export default function ManageSongs({ songs, onSongAdded, onSongDeleted, onPlayS
   const handleDelete = async (id) => {
     if (!window.confirm('Bạn có chắc muốn xóa bài này?')) return;
     try {
-      const response = await fetch(`http://localhost:3000/api/songs/${id}`, {
+      const response = await fetch(`/api/songs/${id}`, {
         method: 'DELETE'
       });
       if (response.ok) {
@@ -54,6 +54,15 @@ export default function ManageSongs({ songs, onSongAdded, onSongDeleted, onPlayS
     } catch (error) {
       console.error('Error deleting song', error);
     }
+  };
+
+  const handleCopyUrl = (id) => {
+    const fullUrl = window.location.origin + '/song/' + id;
+    navigator.clipboard.writeText(fullUrl).then(() => {
+      alert('Đã chép liên kết bài hát!');
+    }).catch(err => {
+      console.error('Không thể chép URL: ', err);
+    });
   };
 
   return (
@@ -128,6 +137,13 @@ export default function ManageSongs({ songs, onSongAdded, onSongDeleted, onPlayS
                 <div className="song-title-small">{song.title}</div>
                 <div className="song-artist-small">{song.artist}</div>
               </div>
+              <button 
+                className="btn-icon" 
+                onClick={() => handleCopyUrl(song.id)}
+                title="Chép liên kết web của bài hát"
+              >
+                <Link size={18} />
+              </button>
               <button 
                 className="btn-icon play-btn" 
                 onClick={() => onPlaySong(song)}

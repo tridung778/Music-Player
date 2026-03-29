@@ -1,69 +1,56 @@
 import React, { useState, useEffect } from 'react';
-import { Music, ListMusic } from 'lucide-react';
+import { Routes, Route, useNavigate } from 'react-router-dom';
 import './App.css';
 
 import MusicPlayer from './components/MusicPlayer';
 import ManageSongs from './components/ManageSongs';
 
-const DEFAULT_SONGS = [
-  {
-    id: '1',
-    title: 'Đi Về Nơi Có Gió',
-    artist: 'Trần Đăng Quang (Cover)',
-    url: 'https://files.freemusicarchive.org/storage-freemusicarchive-org/music/WFMU/Broke_For_Free/Directionless_EP/Broke_For_Free_-_01_-_Night_Owl.mp3',
-    cover: 'https://images.unsplash.com/photo-1493225457124-a1a2a5eaebfc?ixlib=rb-4.0.3&auto=format&fit=crop&w=500&q=60'
-  }
-];
-
 function App() {
-  const [currentPage, setCurrentPage] = useState('manager'); // 'player' | 'manager'
-  
-  const [songs, setSongs] = useState(() => {
-    const saved = localStorage.getItem('musicPlayerSongs');
-    if (saved) return JSON.parse(saved);
-    return DEFAULT_SONGS;
-  });
+  const navigate = useNavigate();
 
+  const [songs, setSongs] = useState([]);
   const [currentSong, setCurrentSong] = useState(null);
 
+  const fetchSongs = async () => {
+    try {
+      const res = await fetch('http://localhost:3000/api/songs');
+      const data = await res.json();
+      setSongs(data);
+    } catch (e) {
+      console.error('Lỗi khi lấy danh sách nhạc:', e);
+    }
+  };
+
   useEffect(() => {
-    localStorage.setItem('musicPlayerSongs', JSON.stringify(songs));
-  }, [songs]);
+    fetchSongs();
+  }, []);
 
   const handlePlaySong = (song) => {
     setCurrentSong(song);
-    setCurrentPage('player');
+    navigate('/');
   };
 
   return (
-    <div className="app-container">
-      <div className="content-area">
-        {currentPage === 'player' ? (
-          <MusicPlayer currentSong={currentSong} />
-        ) : (
-          <ManageSongs 
-            songs={songs} 
-            setSongs={setSongs} 
-            onPlaySong={handlePlaySong} 
-          />
-        )}
+    <div className="app-container" style={{ height: '100vh', padding: 0 }}>
+      {/* Dynamic background effect for Apple Music look applied generically */}
+      <div className="blobs-container">
+        <div className="blob blob-1"></div>
+        <div className="blob blob-2"></div>
+        <div className="blob blob-3"></div>
       </div>
-
-      <div className="nav-bar">
-        <button 
-          className={`nav-btn ${currentPage === 'player' ? 'active' : ''}`}
-          onClick={() => setCurrentPage('player')}
-        >
-          <Music size={24} />
-          <span>Đang phát</span>
-        </button>
-        <button 
-          className={`nav-btn ${currentPage === 'manager' ? 'active' : ''}`}
-          onClick={() => setCurrentPage('manager')}
-        >
-          <ListMusic size={24} />
-          <span>Quản lý</span>
-        </button>
+      
+      <div className="content-area" style={{ height: '100vh', zIndex: 10, position: 'relative' }}>
+        <Routes>
+          <Route path="/" element={<MusicPlayer currentSong={currentSong} onNavigateManage={() => navigate('/manage')} />} />
+          <Route path="/manage" element={
+            <ManageSongs 
+              songs={songs} 
+              onSongAdded={fetchSongs}
+              onSongDeleted={fetchSongs}
+              onPlaySong={handlePlaySong} 
+            />
+          } />
+        </Routes>
       </div>
     </div>
   );

@@ -1,47 +1,73 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, PlayCircle } from 'lucide-react';
+import { Plus, Trash2, PlayCircle, Loader2 } from 'lucide-react';
 
-export default function ManageSongs({ songs, setSongs, onPlaySong }) {
+export default function ManageSongs({ songs, onSongAdded, onSongDeleted, onPlaySong }) {
   const [newTitle, setNewTitle] = useState('');
   const [newArtist, setNewArtist] = useState('');
-  const [newUrl, setNewUrl] = useState('');
-  const [newCover, setNewCover] = useState('');
+  const [audioFile, setAudioFile] = useState(null);
+  const [coverFile, setCoverFile] = useState(null);
+  const [loading, setLoading] = useState(false);
 
-  const handleAdd = (e) => {
+  const handleAdd = async (e) => {
     e.preventDefault();
-    if (!newTitle.trim() || !newUrl.trim()) return;
+    if (!newTitle.trim() || !audioFile) return;
 
-    const newSong = {
-      id: Date.now().toString(),
-      title: newTitle,
-      artist: newArtist || 'Unknown Artist',
-      url: newUrl,
-      cover: newCover || 'https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?ixlib=rb-4.0.3&auto=format&fit=crop&w=500&q=60'
-    };
+    setLoading(true);
+    const formData = new FormData();
+    formData.append('title', newTitle);
+    formData.append('artist', newArtist);
+    formData.append('audio', audioFile);
+    if (coverFile) {
+      formData.append('cover', coverFile);
+    }
 
-    setSongs([...songs, newSong]);
-    setNewTitle('');
-    setNewArtist('');
-    setNewUrl('');
-    setNewCover('');
+    try {
+      const response = await fetch('http://localhost:3000/api/songs', {
+        method: 'POST',
+        body: formData
+      });
+      if (response.ok) {
+        setNewTitle('');
+        setNewArtist('');
+        setAudioFile(null);
+        setCoverFile(null);
+        e.target.reset();
+        onSongAdded();
+      }
+    } catch (error) {
+      console.error('Error uploading song', error);
+      alert('Tải lên thất bại!');
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleDelete = (id) => {
-    setSongs(songs.filter(s => s.id !== id));
+  const handleDelete = async (id) => {
+    if (!window.confirm('Bạn có chắc muốn xóa bài này?')) return;
+    try {
+      const response = await fetch(`http://localhost:3000/api/songs/${id}`, {
+        method: 'DELETE'
+      });
+      if (response.ok) {
+        onSongDeleted();
+      }
+    } catch (error) {
+      console.error('Error deleting song', error);
+    }
   };
 
   return (
     <div className="manage-container">
-      <h2 className="manage-header">Quản lý bài hát</h2>
+      <h2 className="manage-header">Thư viện nhạc của bạn</h2>
 
-      <div className="add-song-card glass">
+      <div className="add-song-card">
         <form onSubmit={handleAdd}>
           <div className="input-group">
             <label className="input-label">Tên bài hát *</label>
             <input 
               type="text" 
               className="input-field" 
-              placeholder="Ví dụ: Nơi này có anh"
+              placeholder="Nhập tên bài hát"
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
               required
@@ -53,48 +79,50 @@ export default function ManageSongs({ songs, setSongs, onPlaySong }) {
             <input 
               type="text" 
               className="input-field" 
-              placeholder="Ví dụ: Sơn Tùng M-TP"
+              placeholder="Nhập tên nghệ sĩ"
               value={newArtist}
               onChange={(e) => setNewArtist(e.target.value)}
             />
           </div>
 
           <div className="input-group">
-            <label className="input-label">URL Âm thanh (MP3, MP4) *</label>
+            <label className="input-label">File Âm thanh (MP3, WAV) *</label>
             <input 
-              type="url" 
+              type="file" 
+              accept="audio/*"
               className="input-field" 
-              placeholder="https://example.com/song.mp3"
-              value={newUrl}
-              onChange={(e) => setNewUrl(e.target.value)}
+              onChange={(e) => setAudioFile(e.target.files[0])}
               required
             />
           </div>
 
           <div className="input-group">
-            <label className="input-label">URL Ảnh bìa (tùy chọn)</label>
+            <label className="input-label">File Ảnh bìa (tùy chọn)</label>
             <input 
-              type="url" 
+              type="file" 
+              accept="image/*"
               className="input-field" 
-              placeholder="https://example.com/cover.jpg"
-              value={newCover}
-              onChange={(e) => setNewCover(e.target.value)}
+              onChange={(e) => setCoverFile(e.target.files[0])}
             />
           </div>
 
-          <button type="submit" className="btn-primary">
-            <Plus size={20} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '6px' }} />
-            Thêm bài hát
+          <button type="submit" className="btn-primary" disabled={loading}>
+            {loading ? (
+              <Loader2 size={20} className="animate-spin-slow" style={{ display: 'inline', verticalAlign: 'middle', marginRight: '6px' }} />
+            ) : (
+              <Plus size={20} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '6px' }} />
+            )}
+            {loading ? 'Đang tải lên...' : 'Thêm bài hát'}
           </button>
         </form>
       </div>
 
       <div className="songs-list">
         {songs.length === 0 ? (
-          <p style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>Danh sách trống</p>
+          <p style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>Thư viện trống. Hãy thêm nhạc vào nhé!</p>
         ) : (
           songs.map(song => (
-            <div key={song.id} className="song-item glass">
+            <div key={song.id} className="song-item">
               <img src={song.cover} alt={song.title} className="song-cover-small" />
               <div className="song-info-small">
                 <div className="song-title-small">{song.title}</div>

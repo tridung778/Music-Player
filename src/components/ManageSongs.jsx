@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Plus, Trash2, PlayCircle, Loader2, Link } from 'lucide-react';
+import { supabase } from '../supabaseClient';
 
 export default function ManageSongs({ songs, onSongAdded, onSongDeleted, onPlaySong }) {
   const [newTitle, setNewTitle] = useState('');
@@ -13,46 +14,113 @@ export default function ManageSongs({ songs, onSongAdded, onSongDeleted, onPlayS
     if (!newTitle.trim() || !audioFile) return;
 
     setLoading(true);
-    const formData = new FormData();
-    formData.append('title', newTitle);
-    formData.append('artist', newArtist);
-    formData.append('audio', audioFile);
-    if (coverFile) {
-      formData.append('cover', coverFile);
-    }
 
     try {
-      const response = await fetch('/api/songs', {
-        method: 'POST',
-        body: formData
-      });
-      if (response.ok) {
-        setNewTitle('');
-        setNewArtist('');
-        setAudioFile(null);
-        setCoverFile(null);
-        e.target.reset();
-        onSongAdded();
+      // 1. Upload Audio
+      const audioExt = audioFile.name.split('.').pop();
+      const audioFileName = `${Date.now()}-${Math.random().toString(36).substring(7)}.${audioExt}`;
+      const { error: audioError, data: audioData } = await supabase.storage
+        .from('media')
+        .upload(audioFileName, audioFile);
+
+      if (audioError) throw audioError;
+
+      // Get Public URL for Audio
+      const { data: { publicUrl: audioUrl } } = supabase.storage
+        .from('media')
+        .getPublicUrl(audioData.path);
+
+      // 2. Upload Cover (if exists)
+      let coverUrl = 'https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?ixlib=rb-4.0.3&auto=format&fit=crop&w=500&q=60';
+      
+      if (coverFile) {
+        const coverExt = coverFile.name.split('.').pop();
+        const coverFileName = `cover-${Date.now()}-${Math.random().toString(36).substring(7)}.${coverExt}`;
+        const { error: coverError, data: coverData } = await supabase.storage
+          .from('media')
+          .upload(coverFileName, coverFile);
+          
+        if (coverError) throw coverError;
+        
+        const { data: { publicUrl: uploadedCoverUrl } } = supabase.storage
+          .from('media')
+          .getPublicUrl(coverData.path);
+          
+        coverUrl = uploadedCoverUrl;
       }
+
+      // 3. Insert into Database
+      const { error: dbError } = await supabase
+        .from('songs')
+        .insert([
+          {
+            title: newTitle,
+            artist: newArtist || 'Unknown Artist',
+            url: audioUrl,
+            cover: coverUrl
+          }
+        ]);
+
+      if (dbError) throw dbError;
+
+      // Reset Form
+      setNewTitle('');
+      setNewArtist('');
+      setAudioFile(null);
+      setCoverFile(null);
+      e.target.reset();
+      
+      // Notify Parent
+      onSongAdded();
+
     } catch (error) {
       console.error('Error uploading song', error);
-      alert('Tải lên thất bại!');
+      alert('Tải lên thất bại: ' + (error.message || 'Lỗi không xác định'));
     } finally {
       setLoading(false);
     }
   };
 
-  const handleDelete = async (id) => {
-    if (!window.confirm('Bạn có chắc muốn xóa bài này?')) return;
+  const handleDelete = async (song) => {
+    if (!window.confirm('Bạn có chắc muốn xóa bài này khỏi Hệ thống Đám mây?')) return;
+    
     try {
-      const response = await fetch(`/api/songs/${id}`, {
-        method: 'DELETE'
-      });
-      if (response.ok) {
-        onSongDeleted();
+      // Parse file paths from URLs to delete from storage
+      // Only delete if it's from our supabase storage
+      const extractPath = (url) => {
+        if (!url) return null;
+        // Supabase public URL format: https://[project].supabase.co/storage/v1/object/public/media/[path]
+        const parts = url.split('/storage/v1/object/public/media/');
+        if (parts.length > 1) {
+          return parts[1];
+        }
+        return null;
+      };
+
+      const audioPath = extractPath(song.url);
+      const coverPath = extractPath(song.cover);
+
+      const pathsToDelete = [];
+      if (audioPath) pathsToDelete.push(audioPath);
+      if (coverPath) pathsToDelete.push(coverPath);
+
+      if (pathsToDelete.length > 0) {
+        await supabase.storage.from('media').remove(pathsToDelete);
       }
+
+      // Delete from Database
+      const { error } = await supabase
+        .from('songs')
+        .delete()
+        .eq('id', song.id);
+
+      if (error) throw error;
+      
+      onSongDeleted();
+
     } catch (error) {
       console.error('Error deleting song', error);
+      alert('Không thể xóa bài hát: ' + (error.message || ''));
     }
   };
 
@@ -121,16 +189,16 @@ export default function ManageSongs({ songs, onSongAdded, onSongDeleted, onPlayS
             ) : (
               <Plus size={20} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '6px' }} />
             )}
-            {loading ? 'Đang tải lên...' : 'Thêm bài hát'}
+            {loading ? 'Đang Tải lên Đám mây...' : 'Thêm bài hát'}
           </button>
         </form>
       </div>
 
       <div className="songs-list">
-        {songs.length === 0 ? (
-          <p style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>Thư viện trống. Hãy thêm nhạc vào nhé!</p>
+        {songs && songs.length === 0 ? (
+          <p style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>Thư viện trống. Hãy bắt đầu tải lên!</p>
         ) : (
-          songs.map(song => (
+          songs?.map(song => (
             <div key={song.id} className="song-item">
               <img src={song.cover} alt={song.title} className="song-cover-small" />
               <div className="song-info-small">
@@ -153,7 +221,7 @@ export default function ManageSongs({ songs, onSongAdded, onSongDeleted, onPlayS
               </button>
               <button 
                 className="btn-icon danger" 
-                onClick={() => handleDelete(song.id)}
+                onClick={() => handleDelete(song)}
                 title="Xóa bài này"
               >
                 <Trash2 size={20} />

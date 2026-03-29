@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Routes, Route, useNavigate, Navigate } from 'react-router-dom';
+import { supabase } from './supabaseClient';
 import './App.css';
 
 import MusicPlayer from './components/MusicPlayer';
@@ -12,11 +13,15 @@ function App() {
 
   const fetchSongs = async () => {
     try {
-      const res = await fetch('/api/songs');
-      const data = await res.json();
-      setSongs(data);
+      const { data, error } = await supabase
+        .from('songs')
+        .select('*')
+        .order('id', { ascending: false });
+        
+      if (error) throw error;
+      setSongs(data || []);
     } catch (e) {
-      console.error('Lỗi khi lấy danh sách nhạc:', e);
+      console.error('Lỗi khi lấy danh sách nhạc từ Supabase:', e);
     }
   };
 
